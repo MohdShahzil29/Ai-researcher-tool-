@@ -1,26 +1,147 @@
 @import "tailwindcss";
 
+/* iOS system palette. Light first, dark via prefers-color-scheme. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+  --bg: #f2f2f7;
+  --card: #ffffff;
+  --raised: #ececf1;
+  --fg: #1d1d1f;
+  --fg-2: #5e5e63;
+  --muted: #7c7c82;
+  --line: rgb(29 29 31 / 0.08);
+  --accent: #0071e3;
+  --accent-ink: #0066cc;
+  --on-accent: #ffffff;
+  --danger: #d70015;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  /* Glass material */
+  --glass: rgb(255 255 255 / 0.62);
+  --glass-edge: rgb(255 255 255 / 0.7);
+  --glass-line: rgb(0 0 0 / 0.06);
+  --glass-shadow: 0 8px 32px rgb(0 0 0 / 0.08), 0 1px 2px rgb(0 0 0 / 0.04);
+  --glass-hi: inset 0 1px 0 rgb(255 255 255 / 0.9);
+  --glass-thumb: #ffffff;
+  --bar: rgb(242 242 247 / 0.78);
+
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --bg: #000000;
+    --card: #1c1c1e;
+    --raised: #2c2c2e;
+    --fg: #f5f5f7;
+    --fg-2: #a1a1a6;
+    --muted: #8e8e93;
+    --line: rgb(255 255 255 / 0.08);
+    --accent: #0071e3;
+    --accent-ink: #4aa3ff;
+    --on-accent: #ffffff;
+    --danger: #ff6961;
+
+    --glass: rgb(40 40 44 / 0.55);
+    --glass-edge: rgb(255 255 255 / 0.14);
+    --glass-line: rgb(255 255 255 / 0.1);
+    --glass-shadow: 0 12px 40px rgb(0 0 0 / 0.45);
+    --glass-hi: inset 0 1px 0 rgb(255 255 255 / 0.12);
+    --glass-thumb: rgb(255 255 255 / 0.16);
+    --bar: rgb(0 0 0 / 0.72);
+    color-scheme: dark;
   }
 }
 
+@theme inline {
+  --color-bg: var(--bg);
+  --color-card: var(--card);
+  --color-raised: var(--raised);
+  --color-fg: var(--fg);
+  --color-fg-2: var(--fg-2);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-on-accent: var(--on-accent);
+  --color-danger: var(--danger);
+  --color-glass-thumb: var(--glass-thumb);
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-geist-sans), system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", var(--font-geist-mono), monospace;
+  --ease-ios: var(--ease);
+}
+
+/* Translucent material for bars and controls that float over content. */
+@utility glass {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  border: 0.5px solid var(--glass-line);
+  box-shadow: var(--glass-hi), var(--glass-shadow);
+}
+
+/*
+ * Nav bar: transparent over the page top, material + hairline fade in
+ * once content scrolls under it (iOS scroll-edge appearance).
+ */
+.nav-bar {
+  isolation: isolate;
+}
+.nav-bar::before,
+.nav-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 220ms var(--ease);
+}
+.nav-bar::before {
+  background: var(--bar);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+}
+.nav-bar::after {
+  top: auto;
+  height: 0.5px;
+  background: var(--glass-line);
+}
+.nav-bar[data-scrolled="true"]::before,
+.nav-bar[data-scrolled="true"]::after {
+  opacity: 1;
+}
+
+@utility press {
+  transition-property: transform, background-color, color, opacity;
+  transition-duration: 150ms;
+  transition-timing-function: var(--ease);
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0ms !important;
+  }
 }
