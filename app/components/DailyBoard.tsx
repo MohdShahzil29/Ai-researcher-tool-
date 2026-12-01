@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { DEFAULT_KINDS, TOPIC_KINDS, TOPIC_LABELS, type TopicKind } from "@/lib/topics.ts";
 import type { DailyResult, PostedTweet } from "@/lib/types.ts";
 import { MinusIcon, PlusIcon, UndoIcon } from "./icons";
 import { unmarkPosted } from "./postedApi";
@@ -65,6 +66,7 @@ export default function DailyBoard({
   const [result, setResult] = useState(initial);
   const [posted, setPosted] = useState(initialPosted);
   const [count, setCount] = useState(String(initial?.requested ?? 10));
+  const [kinds, setKinds] = useState<TopicKind[]>(initial?.topics?.length ? initial.topics : DEFAULT_KINDS);
   const [tab, setTab] = useState<"new" | "posted">("new");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -79,6 +81,13 @@ export default function DailyBoard({
     setCount(String(Math.min(MAX_COUNT, Math.max(1, base + delta))));
   }
 
+  function toggleKind(k: TopicKind) {
+    setKinds((cur) => {
+      if (cur.includes(k)) return cur.length > 1 ? cur.filter((x) => x !== k) : cur;
+      return TOPIC_KINDS.filter((x) => x === k || cur.includes(x));
+    });
+  }
+
   async function generate() {
     if (!countValid) return;
     setLoading(true);
@@ -87,7 +96,7 @@ export default function DailyBoard({
       const res = await fetch("/api/daily", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ count: countNum }),
+        body: JSON.stringify({ count: countNum, topics: kinds }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Generation failed");
@@ -111,7 +120,7 @@ export default function DailyBoard({
     }`;
 
   const status = loading
-    ? "Reading India trends and writing tweets, usually under a minute"
+    ? `Reading ${kinds.map((k) => TOPIC_LABELS[k]).join(", ")} stories and writing tweets, usually under a minute`
     : result
       ? `Updated ${istTime(result.generatedAt)}${result.dropped ? ` · ${result.dropped} held back for tone` : ""}`
       : "Nothing generated yet";
@@ -121,6 +130,30 @@ export default function DailyBoard({
       <p className="mb-6 text-[15px] text-fg-2" aria-live="polite">
         {status}
       </p>
+
+      <fieldset className="mb-5">
+        <legend className="mb-2 text-[13px] font-medium text-muted">Topics · pick one or more</legend>
+        <div className="flex flex-wrap gap-2">
+          {TOPIC_KINDS.map((k) => {
+            const on = kinds.includes(k);
+            return (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={on}
+                disabled={loading}
+                onClick={() => toggleKind(k)}
+                title={on && kinds.length === 1 ? "Keep at least one topic" : undefined}
+                className={`press rounded-full px-3.5 py-1.5 text-[14px] font-medium disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                  on ? "bg-accent text-on-accent" : "bg-card text-fg-2 hover:text-fg"
+                }`}
+              >
+                {TOPIC_LABELS[k]}
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
 
       <div className="mb-4 flex">
         <div role="tablist" aria-label="Tweets" className="glass flex w-full rounded-full p-0.5 sm:w-72">

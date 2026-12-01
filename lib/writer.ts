@@ -20,11 +20,12 @@ interface DraftReply {
   tweets?: { index?: number; category?: string; text?: string; images?: unknown }[];
 }
 
-function topicBlock(topics: Topic[]): string {
+function topicBlock(topics: Topic[], styles: string[] = []): string {
   return topics
     .map((t, i) => {
       const heads = t.news.slice(0, 4).map((n) => `   - ${n.title}${n.source ? ` (${n.source})` : ""}`);
-      return `[${i}] ${t.title}${t.traffic ? ` — searches: ${t.traffic}` : ""}\n${heads.join("\n") || "   - (no headlines)"}`;
+      const style = styles[i] ? `\n   Style: ${styles[i]}` : "";
+      return `[${i}] ${t.title}${t.traffic ? ` — searches: ${t.traffic}` : ""}\n${heads.join("\n") || "   - (no headlines)"}${style}`;
     })
     .join("\n");
 }
@@ -35,14 +36,15 @@ function newId(): string {
 }
 
 /** Write one tweet per topic (single writer call). */
-export async function writeTweets(topics: Topic[], categories: string[] = []): Promise<Tweet[]> {
+export async function writeTweets(topics: Topic[], categories: string[] = [], styles: string[] = []): Promise<Tweet[]> {
   if (topics.length === 0) return [];
   const reply = await chatJson<DraftReply>(
     VOICE,
-    `Trending in India today. Write exactly one tweet for EACH numbered topic below.
+    `Current stories for an Indian audience. Write exactly one tweet for EACH numbered topic below.
+Where a topic has a "Style" line, follow it (the hard rules above still apply).
 Return JSON: {"tweets":[{"index":<topic number>,"category":"<politics|business|sports|entertainment|tech|world|society|other>","text":"<tweet>","images":[{"description":"...","search":"..."}]}]}
 
-${topicBlock(topics)}`,
+${topicBlock(topics, styles)}`,
   );
   return (reply.tweets ?? []).flatMap((d) => {
     const i = typeof d.index === "number" ? d.index : -1;

@@ -1,3 +1,5 @@
+import type { TopicKind } from "./topics.ts";
+
 export interface NewsItem {
   title: string;
   url: string;
@@ -33,6 +35,8 @@ export interface DailyResult {
   generatedAt: string;
   /** How many tweets were asked for. */
   requested?: number;
+  /** Topic filters used for this run. */
+  topics?: TopicKind[];
   tweets: Tweet[];
   dropped: number;
 }

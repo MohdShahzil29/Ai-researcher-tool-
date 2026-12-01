@@ -1,6 +1,7 @@
 import { decide, MODELS, type DecisionQuestion } from "./openrouter.ts";
 import { recentPostedTitles } from "./posted.ts";
-import { fetchTrendingTopics } from "./sources.ts";
+import { fetchKindTopics, fetchTrendingTopics } from "./sources.ts";
+import { DEFAULT_KINDS, interleaveByKind, TOPIC_STYLES, type TopicKind } from "./topics.ts";
 import { todayIST } from "./store.ts";
 import { DEFAULT_COUNT, diversifyTopics, excludePostedTopics, pickTopTopics } from "./tweets.ts";
 import type { DailyResult, Topic, Tweet } from "./types.ts";
@@ -59,7 +60,36 @@ async function rankTopics(topics: Topic[]): Promise<{ ranked: Topic[]; category:
   return { ranked, category };
 }
 
-async function writeInBatches(topics: Topic[], category: Map<Topic, string>): Promise<Tweet[]> {
+/** Total candidate topics sent to ranking when several kinds are selected. */
+const CANDIDATE_BUDGET = 45;
+
+/** Fetch candidates for every selected kind; tag each topic with its kind, de-duplicated across kinds. */
+async function gatherTopics(kinds: TopicKind[]): Promise<{ topics: Topic[]; kindOf: Map<Topic, TopicKind> }> {
+  const perKind = Math.ceil(CANDIDATE_BUDGET / kinds.length);
+  const settled = await Promise.allSettled(
+    kinds.map((k) => (k === "trending" ? fetchTrendingTopics() : fetchKindTopics(k))),
+  );
+  const topics: Topic[] = [];
+  const kindOf = new Map<Topic, TopicKind>();
+  const seen = new Set<string>();
+  settled.forEach((r, i) => {
+    if (r.status !== "fulfilled") {
+      console.warn(`Loading "${kinds[i]}" topics failed:`, (r.reason as Error)?.message);
+      return;
+    }
+    for (const t of r.value.slice(0, perKind)) {
+      const key = t.title.toLowerCase().replace(/\W+/g, " ").trim();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      topics.push(t);
+      kindOf.set(t, kinds[i]);
+    }
+  });
+  if (topics.length === 0) throw new Error("Could not load stories for the selected topics (network issue?)");
+  return { topics, kindOf };
+}
+
+async function writeInBatches(topics: Topic[], category: Map<Topic, string>, style: Map<Topic, string>): Promise<Tweet[]> {
   const batches: Topic[][] = [];
   for (let i = 0; i < topics.length; i += WRITE_BATCH) batches.push(topics.slice(i, i + WRITE_BATCH));
   // Small worker pool: free models rate-limit bursts.
@@ -69,7 +99,11 @@ async function writeInBatches(topics: Topic[], category: Map<Topic, string>): Pr
     while (next < batches.length) {
       const i = next++;
       const b = batches[i];
-      results[i] = await writeTweets(b, b.map((t) => category.get(t) ?? "")).then(
+      results[i] = await writeTweets(
+        b,
+        b.map((t) => category.get(t) ?? ""),
+        b.map((t) => style.get(t) ?? ""),
+      ).then(
         (value) => ({ status: "fulfilled" as const, value }),
         (reason: unknown) => ({ status: "rejected" as const, reason }),
       );
@@ -82,11 +116,22 @@ async function writeInBatches(topics: Topic[], category: Map<Topic, string>): Pr
   return ok;
 }
 
-export async function runDaily(count: number = DEFAULT_COUNT): Promise<DailyResult> {
-  const [allTopics, postedTitles] = await Promise.all([fetchTrendingTopics(), recentPostedTitles()]);
+export async function runDaily(count: number = DEFAULT_COUNT, kinds: TopicKind[] = DEFAULT_KINDS): Promise<DailyResult> {
+  const [{ topics: allTopics, kindOf }, postedTitles] = await Promise.all([gatherTopics(kinds), recentPostedTitles()]);
   const topics = excludePostedTopics(allTopics, postedTitles);
-  if (topics.length === 0) throw new Error("Every trending story right now was already posted. Try again later.");
-  const { ranked, category } = await rankTopics(topics);
+  if (topics.length === 0) throw new Error("Every story for these topics was already posted. Try again later.");
+  const { ranked: byScore, category: llmCategory } = await rankTopics(topics);
+  const ranked = kinds.length > 1 ? interleaveByKind(byScore, kindOf, kinds) : byScore;
+
+  // Chosen topic (e.g. "bollywood") is the label; trending keeps the model's category.
+  const category = new Map<Topic, string>();
+  const style = new Map<Topic, string>();
+  for (const t of topics) {
+    const kind = kindOf.get(t) ?? "trending";
+    const c = kind === "trending" ? llmCategory.get(t) : kind;
+    if (c) category.set(t, c);
+    if (TOPIC_STYLES[kind]) style.set(t, TOPIC_STYLES[kind]);
+  }
 
   const tweets: Tweet[] = [];
   let dropped = 0;
@@ -96,7 +141,7 @@ export async function runDaily(count: number = DEFAULT_COUNT): Promise<DailyResu
     const take = round === 0 ? missing + BUFFER : missing + 2;
     const slice = ranked.slice(cursor, cursor + take);
     cursor += take;
-    const drafts = await writeInBatches(slice, category);
+    const drafts = await writeInBatches(slice, category, style);
     const review = await reviewTweets(drafts);
     tweets.push(...review.passed);
     dropped += review.dropped + (slice.length - drafts.length);
@@ -106,6 +151,7 @@ export async function runDaily(count: number = DEFAULT_COUNT): Promise<DailyResu
     date: todayIST(),
     generatedAt: new Date().toISOString(),
     requested: count,
+    topics: kinds,
     tweets: tweets.slice(0, count),
     dropped,
   };
