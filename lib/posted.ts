@@ -2,7 +2,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { PostedTweet, Tweet } from "./types.ts";
 
-const DATA_DIR = path.join(process.cwd(), "data");
+import { DATA_DIR } from "./dataDir.ts";
 const FILE = path.join(DATA_DIR, "posted.json");
 /** Stories posted within this window are not generated again. */
 export const NO_REPEAT_DAYS = 3;

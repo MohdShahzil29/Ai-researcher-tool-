@@ -1,4 +1,5 @@
 import { parseNewsRss, parseTrendsRss } from "./rss.ts";
+import { TOPIC_QUERIES, type TopicKind } from "./topics.ts";
 import type { NewsItem, Topic } from "./types.ts";
 
 const UA = "Mozilla/5.0 (compatible; IndiaTweetResearcher/1.0)";
@@ -43,6 +44,30 @@ export async function fetchTrendingTopics(): Promise<Topic[]> {
 
   if (topics.length === 0) throw new Error("Could not load any trend sources (network issue?)");
   return topics.slice(0, MAX_TOPICS);
+}
+
+const PER_KIND = 15;
+
+/** Candidate topics for one selected kind, from Google News (search queries, plus the Science section). */
+export async function fetchKindTopics(kind: Exclude<TopicKind, "trending">): Promise<Topic[]> {
+  const feeds = TOPIC_QUERIES[kind].map((q) => searchNews(q, PER_KIND));
+  if (kind === "science") {
+    feeds.unshift(getText(`https://news.google.com/rss/headlines/section/topic/SCIENCE?${GN}`).then(parseNewsRss));
+  }
+  const settled = await Promise.allSettled(feeds);
+  const lists = settled.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+  const topics: Topic[] = [];
+  const seen = new Set<string>();
+  for (let i = 0; i < PER_KIND; i++) {
+    for (const list of lists) {
+      const item = list[i];
+      const key = item?.title.toLowerCase().replace(/\W+/g, " ").trim();
+      if (!item || !key || seen.has(key)) continue;
+      seen.add(key);
+      topics.push({ title: item.title, news: [item] });
+    }
+  }
+  return topics.slice(0, PER_KIND);
 }
 
 export async function searchNews(query: string, limit = 10): Promise<NewsItem[]> {

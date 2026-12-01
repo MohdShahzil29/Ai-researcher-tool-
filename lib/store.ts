@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { DailyResult } from "./types.ts";
 
-const DATA_DIR = path.join(process.cwd(), "data");
+import { DATA_DIR } from "./dataDir.ts";
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Today's date in India (Asia/Kolkata) as YYYY-MM-DD. */
